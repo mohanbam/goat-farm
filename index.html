@@ -1,0 +1,59 @@
+<!doctype html><html lang="ne"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>मेरो बाख्रा फार्म</title><link rel="manifest" href="manifest.json">
+<style>
+body{font:18px/1.5 system-ui,sans-serif;margin:0 auto;max-width:560px;padding:12px;background:#f3f7f1;color:#172b1c}
+h1{font-size:24px;margin:4px 0}nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+button,input,select{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #8aa68f;background:#fff;color:inherit}
+button{background:#245c36;color:#fff;font-weight:600}.row{display:flex;gap:10px;align-items:center;border-bottom:1px solid #cddbce;padding:8px 0}
+img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+</style></head><body>
+<h1>मेरो बाख्रा फार्म</h1><p id="st"></p>
+<nav><button onclick="show('goat')">बाख्रा</button><button onclick="show('weight')">तौल</button><button onclick="show('feed')">दाना-पानी</button></nav>
+<main id="m"></main>
+<button onclick="sync()">पठाउनुहोस् (Sync)</button><button onclick="setup()">Setting</button>
+<script>
+let db,all=[],view='goat';
+const $=s=>document.querySelector(s),today=()=>new Date().toLocaleDateString('en-CA');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const open=indexedDB.open('farm',1);
+open.onupgradeneeded=()=>open.result.createObjectStore('r',{keyPath:'id'});
+open.onsuccess=()=>{db=open.result;load().then(sync)};
+const done=t=>new Promise((ok,no)=>{t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error)});
+function put(list){const t=db.transaction('r','readwrite');list.forEach(r=>t.objectStore('r').put(r));return done(t)}
+async function load(){const q=db.transaction('r').objectStore('r').getAll();await new Promise(ok=>q.onsuccess=ok);all=q.result;show(view)}
+const of=t=>all.filter(r=>r.type===t).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+function status(msg){const n=all.filter(r=>!r.synced).length;$('#st').textContent=(msg?msg+' | ':'')+(n?n+' वटा पठाउन बाँकी':'बाँकी केही छैन')}
+function field(id,label,type='text',extra=''){return `<label>${label}<input id="${id}" type="${type}" ${extra}></label>`}
+function show(v){view=v;let h='',goats=of('goat');
+ if(v==='goat'){h=goats.map(g=>`<div class="row">${g.thumb?`<img src="${esc(g.thumb)}" alt="">`:''}<div><b>${esc(g.goat)}</b> ${esc(g.name)} (${esc(g.sex)})<br>${growth(g.goat)}</div></div>`).join('')+
+  '<h3>नयाँ बाख्रा</h3>'+field('goat','नम्बर (B01)')+field('name','नाम')+'<select id="sex"><option>पोथी</option><option>बोका/खसी</option><option>पाठी</option><option>पाठो</option></select>'+field('photo','फोटो','file','accept="image/*"')}
+ if(v==='weight')h=field('date','मिति','date',`value="${today()}"`)+'<label>बाख्रा<select id="goat">'+goats.map(g=>`<option value="${esc(g.goat)}">${esc(g.goat)} ${esc(g.name)}</option>`).join('')+'</select></label>'+field('kg','तौल (kg)','number','step="0.1" min="0"');
+ if(v==='feed')h=field('date','मिति','date',`value="${today()}"`)+field('feed','घाँस / डालेघाँसको नाम')+field('feedKg','घाँस (kg)','number','step="0.1" min="0"')+field('dana','दाना (kg)','number','step="0.1" min="0"')+field('water','पानी (लिटर)','number','step="0.5" min="0"')+field('note','कैफियत');
+ $('#m').innerHTML=h+'<button id="sv" onclick="save()">Save गर्नुहोस्</button>';status()}
+function growth(id){const w=of('weight').filter(r=>r.goat===id),b=w.at(-1),a=w.at(-2);if(!b)return 'तौल लेखिएको छैन';
+ let s=b.kg+' kg';if(a){const d=(new Date(b.date)-new Date(a.date))/864e5;if(d>0)s+=', '+Math.round((b.kg-a.kg)*1000/d)+' g/दिन'}return s}
+async function shrink(file,size,q){const i=await createImageBitmap(file),k=Math.min(1,size/Math.max(i.width,i.height)),c=document.createElement('canvas');
+ c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',q)}
+async function save(){const r={id:crypto.randomUUID(),type:view,date:today(),synced:0};
+ document.querySelectorAll('#m input:not([type=file]),#m select').forEach(e=>r[e.id]=e.value.trim());
+ if(view==='goat'&&(!r.goat||of('goat').some(g=>g.goat===r.goat)))return alert('नयाँ, फरक नम्बर लेख्नुहोस्');
+ if(view==='weight'&&(!r.goat||!(+r.kg>0)||!r.date))return alert('बाख्रा, मिति र तौल चाहिन्छ');
+ if(view==='feed'&&!(r.feed||r.feedKg||r.dana||r.water||r.note))return alert('केही लेख्नुहोस्');
+ $('#sv').disabled=true;
+ try{const f=$('#photo')?.files[0];if(f){r.thumb=await shrink(f,160,.6);r.photo=await shrink(f,1000,.7)}await put([r]);await load();status('Save भयो');sync()}
+ catch(e){$('#sv').disabled=false;alert('Save भएन, फेरि प्रयास गर्नुहोस्')}}
+function setup(){const u=prompt('Apps Script URL',localStorage.url||'');if(u)localStorage.url=u.trim();const k=prompt('गोप्य शब्द',localStorage.key||'');if(k)localStorage.key=k.trim();sync()}
+let busy=false;
+async function sync(){if(busy||!localStorage.url)return status(localStorage.url?'':'Setting भर्नुहोस्');
+ if(!navigator.onLine)return status('Internet छैन');busy=true;status('पठाउँदै…');let ok=false;
+ try{const send=all.filter(r=>!r.synced);const res=await (await fetch(localStorage.url,{method:'POST',body:JSON.stringify({key:localStorage.key,records:send})})).json();
+  if(!res.ok)throw Error(res.error);
+  const t=db.transaction('r','readwrite'),s=t.objectStore('r');
+  all.filter(r=>r.synced).forEach(r=>s.delete(r.id));send.forEach(r=>s.delete(r.id));res.records.forEach(r=>s.put({...r,synced:1}));
+  await done(t);ok=true}catch(e){}
+ busy=false;if(ok){const typing=[...document.querySelectorAll('#m input:not([type=date])')].some(e=>e.value);
+  const q=db.transaction('r').objectStore('r').getAll();q.onsuccess=()=>{all=q.result;typing?status('Sync भयो'):(show(view),status('Sync भयो'))}}
+ else status('Sync भएन, पछि फेरि थिच्नुहोस्')}
+addEventListener('online',sync);
+navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();
+</script></body></html>
