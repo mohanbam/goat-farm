@@ -2,14 +2,14 @@
 <title>मेरो बाख्रा फार्म</title><link rel="manifest" href="manifest.json">
 <style>
 body{font:18px/1.5 system-ui,sans-serif;margin:0 auto;max-width:560px;padding:12px;background:#f3f7f1;color:#172b1c}
-h1{font-size:24px;margin:4px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.card{background:#fff;color:#172b1c;padding:6px;margin:0}.card img,.big{width:100%;height:auto;aspect-ratio:1}.big{max-width:280px;display:block;margin:auto}
+h1{font-size:24px;margin:4px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.card{background:#fff;color:#172b1c;padding:0;margin:0;aspect-ratio:1;overflow:hidden}.card img{display:block}header{display:flex;justify-content:space-between;align-items:center}header button{width:auto}#st{font-size:13px}.card img,.big{width:100%;height:auto;aspect-ratio:1}.big{max-width:280px;display:block;margin:auto}
 button,input,select{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #8aa68f;background:#fff;color:inherit}
 button{background:#245c36;color:#fff;font-weight:600}.row{display:flex;gap:10px;align-items:center;border-bottom:1px solid #cddbce;padding:8px 0}
 img{width:64px;height:64px;object-fit:cover;border-radius:8px}
 </style></head><body>
-<h1>मेरो बाख्रा फार्म</h1><p id="st"></p>
+<header><h1>Goat Record</h1><button aria-label="मेनु" onclick="show('menu')">⋮</button></header>
 <main id="m"></main>
-<button onclick="sync()">पठाउनुहोस् (Sync)</button><button onclick="setup()">Setting</button>
+<p id="st"></p>
 <script>
 let db,all=[],view='home',cur='';
 const $=s=>document.querySelector(s),today=()=>new Date().toLocaleDateString('en-CA');
@@ -28,13 +28,14 @@ const btn=(v,t)=>`<button onclick="show('${v}')">${t}</button>`;
 function pick(i){cur=of('goat').find(g=>g.id===i).goat;show('one')}
 function show(v){view=v;let h='',goats=of('goat'),g=goats.find(x=>x.goat===cur)||{};
  const date=field('date','मिति','date',`value="${today()}"`),back=btn(v==='weight'||v==='event'?'one':'home','← पछाडि');
- if(v==='home')h='<div class="grid">'+goats.map(x=>`<button class="card" onclick="pick('${esc(x.id)}')">${pic(x)}<br>${esc(x.name||x.goat)}<br><small>${esc(x.goat)}, ${esc(growth(x.goat))}</small></button>`).join('')+'</div>'+btn('goat','+ नयाँ बाख्रा')+btn('feed','दाना-पानी (सबै बाख्रा)');
+ if(v==='home')h='<h2>प्रकाशको बाख्रा</h2><div class="grid">'+goats.map(x=>`<button class="card" aria-label="${esc(x.name||x.goat)}" onclick="pick('${esc(x.id)}')">${pic(x)||esc(x.name||x.goat)}</button>`).join('')+`<button class="card" aria-label="नयाँ बाख्रा" onclick="show('goat')">+</button></div>`;
+ if(v==='menu')h=back+btn('feed','दाना-पानी (सबै बाख्रा)')+'<button onclick="sync()">पठाउनुहोस् (Sync)</button><button onclick="setup()">Setting</button>';
  if(v==='one')h=back+pic(g,'big')+`<h3>${esc(g.name)} (${esc(g.goat)}, ${esc(g.sex)})</h3><p>${esc(growth(cur))}</p>`+btn('weight','तौल राख्ने')+btn('event','बिरामी / अन्य कुरा लेख्ने')+'<h3>पुरानो विवरण</h3>'+all.filter(r=>r.goat===cur&&r.type!=='goat').sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<div class="row">${esc(r.date)}: ${r.type==='weight'?esc(r.kg)+' kg':esc(r.note)}</div>`).join('');
  if(v==='goat')h=back+'<h3>नयाँ बाख्रा</h3>'+field('goat','नम्बर (B01)')+field('name','नाम')+'<select id="sex"><option>पोथी</option><option>बोका/खसी</option><option>पाठी</option><option>पाठो</option></select>'+field('photo','फोटो','file','accept="image/*"');
  if(v==='weight')h=back+date+field('kg','तौल (kg)','number','step="0.1" min="0"');
  if(v==='event')h=back+date+'<select id="kind"><option>बिरामी</option><option>औषधि / खोप</option><option>गाभिन</option><option>पाठापाठी जन्म</option><option>बिक्री</option><option>अन्य</option></select>'+field('note','के भयो? (बिक्री भए मूल्य पनि)');
  if(v==='feed')h=back+date+field('feed','घाँस / डालेघाँसको नाम')+field('feedKg','घाँस (kg)','number','step="0.1" min="0"')+field('dana','दाना (kg)','number','step="0.1" min="0"')+field('water','पानी (लिटर)','number','step="0.5" min="0"')+field('note','कैफियत');
- if(v!=='home'&&v!=='one')h+='<button id="sv" onclick="save()">Save गर्नुहोस्</button>';
+ if(!['home','one','menu'].includes(v))h+='<button id="sv" onclick="save()">Save गर्नुहोस्</button>';
  $('#m').innerHTML=h;status()}
 function growth(id){const w=of('weight').filter(r=>r.goat===id),b=w.at(-1),a=w.at(-2);if(!b)return 'तौल लेखिएको छैन';
  let s=b.kg+' kg';if(a){const d=(new Date(b.date)-new Date(a.date))/864e5;if(d>0)s+=', '+Math.round((b.kg-a.kg)*1000/d)+' g/दिन'}return s}
