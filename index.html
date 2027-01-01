@@ -76,15 +76,15 @@ async function save(){const r={id:newId(),type:view,date:today(),synced:0};
 function setup(){localStorage.url=$('#url').value.trim();localStorage.key=$('#key').value.trim();status('Setting Save भयो');sync()}
 let busy=false;
 async function sync(){if(busy||!localStorage.url)return status(localStorage.url?'':'Setting भर्नुहोस्');
- if(!navigator.onLine)return status('Internet छैन');busy=true;status('पठाउँदै…');let ok=false;
+ if(!navigator.onLine)return status('Internet छैन');busy=true;status('पठाउँदै…');let ok=false,why='';
  try{const send=all.filter(r=>!r.synced);const res=await (await fetch(localStorage.url,{method:'POST',body:JSON.stringify({key:localStorage.key,records:send})})).json();
   if(!res.ok)throw Error(res.error);
   const t=db.transaction('r','readwrite'),s=t.objectStore('r');
   all.filter(r=>r.synced&&!r.local).forEach(r=>s.delete(r.id));send.forEach(r=>s.delete(r.id));res.records.forEach(r=>s.put({...r,synced:1}));
-  await done(t);ok=true}catch(e){}
+  await done(t);ok=true}catch(e){why=e.message==='key'?'गोप्य शब्द मिलेन':e.message}
  busy=false;if(ok){const typing=[...document.querySelectorAll('#m input:not([type=date])')].some(e=>e.value);
   const q=db.transaction('r').objectStore('r').getAll();q.onsuccess=()=>{all=q.result;typing?status('Sync भयो'):(show(view),status('Sync भयो'))}}
- else status('Sync भएन, पछि फेरि थिच्नुहोस्')}
+ else status('Sync भएन: '+why)}
 addEventListener('online',sync);
 navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();
 </script></body></html>
