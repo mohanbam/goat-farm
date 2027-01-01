@@ -49,7 +49,8 @@ function pick(n){cur=n;show('one')}
 function show(v){view=v;let h='',goats=herd(),g=goats.find(x=>x.goat===cur)||{};
  const date=field('date','मिति','date',`value="${today()}"`),back=btn(['weight','diet','event'].includes(v)?'one':'home','← पछाडि');
  if(v==='home')h='<h2>प्रकाशको बाख्रा</h2><div class="grid">'+goats.map(x=>`<button class="card" aria-label="${esc(label(x))}" onclick="pick('${esc(x.goat)}')"><span class="sq">${pic(x)||esc(x.goat)}</span><b>${esc(label(x))}</b><br>${esc(info(x))}</button>`).join('')+`<button class="card" aria-label="नयाँ बाख्रा" onclick="show('goat')"><span class="sq">+</span></button></div>`;
- if(v==='menu')h=back+btn('feed','दाना-पानी (सबै बाख्रा)')+'<button onclick="sync()">पठाउनुहोस् (Sync)</button><h3>Setting</h3>'+field('url','Apps Script URL (/exec)','url',`value="${esc(localStorage.url||'')}"`)+field('key','गोप्य शब्द','password',`value="${esc(localStorage.key||'')}"`)+'<button onclick="setup()">Setting Save</button>';
+ if(v==='menu')h=back+btn('feed','दाना-पानी (सबै बाख्रा)')+'<button onclick="sync()">पठाउनुहोस् (Sync)</button>'+(localStorage.url&&localStorage.key&&!localStorage.bad?'':setupBox);
+ if(v==='home'&&!(localStorage.url&&localStorage.key))h=setupBox+h;
  if(v==='one')h=back+`<div class="av">${pic(g)||'<span class="sq">'+esc(g.goat)+'</span>'}<label class="pen" aria-label="फोटो फेर्ने">✏️<input type="file" accept="image/*" hidden onchange="setPhoto(this.files[0])"></label></div><button class="nm" onclick="show('edit')">${esc(label(g))} ✏️</button><p style="text-align:center">${esc([g.sex,info(g)].filter(Boolean).join(', '))}<br>${esc(growth(cur))}</p>`+btn('weight','तौल')+btn('diet','दाना-पानी (Diet)')+btn('event','बिरामी / अन्य')+family(g)+'<h3>पुरानो विवरण</h3>'+all.filter(r=>r.goat===cur&&r.type!=='goat'&&r.type!=='photo'&&r.type!=='name'&&r.type!=='info'&&r.type!=='hd').sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<div class="row">${esc(r.date)}: ${r.type==='weight'?esc(r.kg)+' kg':r.type==='diet'?esc([r.feed,r.feedKg&&'घाँस '+r.feedKg+' kg',r.dana&&'दाना '+r.dana+' kg',r.water&&'पानी '+r.water+' L',r.note].filter(Boolean).join(', ')):esc(r.note)}</div>`).join('');
  if(v==='goat')h=back+'<h3>नयाँ बाख्रा / बच्चा</h3>'+field('goat','नम्बर (B08, K01)')+profile({sex:'पाठी'});
  if(v==='edit')h=btn('one','← पछाडि')+profile(g);
@@ -73,7 +74,8 @@ async function save(){const r={id:newId(),type:view,date:today(),synced:0};
  $('#sv').disabled=true;
  try{const f=$('#photo')?.files[0];if(f){r.thumb=await thumb(f);r.photo=await shrink(f,2048,.88)}await put(r.type==='goat'?[r,infoRec(r.goat,r)]:[r]);view=r.type==='goat'?'home':r.type==='feed'?'home':'one';await load();status('Save भयो');sync()}
  catch(e){$('#sv').disabled=false;alert('Save भएन, फेरि प्रयास गर्नुहोस्')}}
-function setup(){localStorage.url=$('#url').value.trim();localStorage.key=$('#key').value.trim();status('Setting Save भयो');sync()}
+const setupBox='<h3>एक पटकको Setup</h3><label>आएको message यहाँ paste गर्नुहोस्<input id="code" autocomplete="off" autocapitalize="off"></label><button onclick="setup()">सुरु गर्नुहोस्</button>';
+function setup(){const t=$('#code').value,u=t.match(/https:\/\/script\.google\.com\/\S+?\/exec/),k=u&&t.replace(u[0],'').trim();if(!u||!k)return alert('पूरै message paste गर्नुहोस्');localStorage.url=u[0];localStorage.key=k;delete localStorage.bad;show('home');sync()}
 let busy=false;
 async function sync(){if(busy||!localStorage.url)return status(localStorage.url?'':'Setting भर्नुहोस्');
  if(!navigator.onLine)return status('Internet छैन');busy=true;status('पठाउँदै…');let ok=false,why='';
@@ -81,10 +83,10 @@ async function sync(){if(busy||!localStorage.url)return status(localStorage.url?
   if(!res.ok)throw Error(res.error);
   const t=db.transaction('r','readwrite'),s=t.objectStore('r');
   all.filter(r=>r.synced&&!r.local).forEach(r=>s.delete(r.id));send.forEach(r=>s.delete(r.id));res.records.forEach(r=>s.put({...r,synced:1}));
-  await done(t);ok=true}catch(e){why=e.message==='key'?'गोप्य शब्द मिलेन':e.message}
+  await done(t);ok=true;delete localStorage.bad}catch(e){if(e.message==='key')localStorage.bad=1;why=e.message==='key'?'गोप्य शब्द मिलेन':e.message}
  busy=false;if(ok){const typing=[...document.querySelectorAll('#m input:not([type=date])')].some(e=>e.value);
   const q=db.transaction('r').objectStore('r').getAll();q.onsuccess=()=>{all=q.result;typing?status('Sync भयो'):(show(view),status('Sync भयो'))}}
  else status('Sync भएन: '+why)}
-addEventListener('online',sync);
+addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db)sync()});
 navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();
 </script></body></html>
